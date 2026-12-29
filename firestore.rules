@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Firebase Authentication & direct Firestore access are disabled;
+    // the app uses Guest Account sessions via the Express backend & offline storage.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

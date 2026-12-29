@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "An email-keyed non-owner admin grant (Helper 25%, Admin 75%, Co-Owner 99%) with explicit allowed commands.",
+      "type": "object",
+      "properties": {
+        "emailKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["helper", "admin", "co_owner"],
+          "description": "Admin tier: helper (25%), admin (75%), or co_owner (99%, Owner-only grant)."
+        },
+        "permissions": {
+          "type": "array",
+          "description": "Allowed admin command IDs granted by the Owner or Co-Owner (max 10)."
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["emailKey", "email", "role", "permissions", "grantedBy", "grantedAt", "updatedAt"]
+    },
+    "BanEntry": {
+      "title": "BanEntry",
+      "description": "A banned player ID (Firebase UID or normalized email key) blocked strictly by the owner super admin.",
+      "type": "object",
+      "properties": {
+        "banKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["email", "uid"]
+        },
+        "targetValue": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "bannedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "bannedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["banKey", "targetType", "targetValue", "reason", "bannedBy", "bannedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "A multiplayer Blade Arena 3D room (private 10,000 coins or worldwide 500,000 coins).",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["private", "worldwide"]
+        },
+        "costPaid": {
+          "type": "number"
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Normal", "Hard", "Impossible"]
+        },
+        "waveNumber": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["lobby", "active", "closed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "name",
+        "hostUid",
+        "hostName",
+        "visibility",
+        "costPaid",
+        "difficulty",
+        "waveNumber",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "A player participating in or requesting to join a multiplayer room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "kicked"]
+        },
+        "characterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "knifeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "yaw": { "type": "number" },
+        "health": { "type": "number" },
+        "kills": { "type": "number" },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "roomCode",
+        "displayName",
+        "status",
+        "characterName",
+        "knifeLabel",
+        "x",
+        "y",
+        "z",
+        "yaw",
+        "health",
+        "kills",
+        "joinedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/adminGrants/{emailKey}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Email-keyed non-owner admin command grants managed strictly by owner akshaysinghzionminds@gmail.com."
+    },
+    "/bans/{banKey}": {
+      "schema": { "$ref": "#/entities/BanEntry" },
+      "description": "Banned player emails and Firebase UIDs managed strictly by owner akshaysinghzionminds@gmail.com."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Multiplayer room registry with private (10,000 coins) and worldwide (500,000 coins) visibility."
+    },
+    "/rooms/{roomCode}/members/{uid}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Room participants and pending join requests (host approves worldwide joiners)."
+    }
+  }
+}

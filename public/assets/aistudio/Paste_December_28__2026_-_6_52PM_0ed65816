@@ -1,0 +1,1372 @@
+class_name GameData
+extends RefCounted
+
+const RARITY_NAMES := ["Common", "Rare", "Epic", "Legendary", "Mythic"]
+const RARITY_COLORS := [
+	Color(0.85, 0.85, 0.85), Color(0.3, 0.6, 1.0), Color(0.7, 0.3, 1.0),
+	Color(1.0, 0.7, 0.1), Color(1.0, 0.2, 0.2),
+]
+const RARITY_CHANCE := [60.0, 25.0, 10.0, 4.0, 1.0]
+
+const KILL_REWARD := 100
+const CRATE_DROP_CHANCE := 0.08
+const DUPLICATE_REFUND := 500
+const KILLS_PER_STORM := 8
+const STORM_RADIUS := 6.0
+const STORM_DAMAGE := 60
+
+const DIFFICULTIES := {
+	"Normal": {"bots": 10, "speed": 2.5, "damage": 5, "cooldown": 1.5, "batch": 2, "interval": 1.0, "armor_chance": 0.2},
+	"Hard": {"bots": 100, "speed": 3.5, "damage": 8, "cooldown": 1.2, "batch": 5, "interval": 0.5, "armor_chance": 0.5},
+	"Impossible": {"bots": 250, "speed": 4.5, "damage": 12, "cooldown": 0.9, "batch": 10, "interval": 0.3, "armor_chance": 0.8},
+}
+
+const KNIFE_TYPES := [
+	{"name": "Dagger", "speed": 40.0, "spin": 10.0, "gravity": 1.0, "damage": 25, "blade": Vector3(0.05, 0.02, 0.32), "handle": 0.12},
+	{"name": "Push Dagger", "speed": 35.0, "spin": 6.0, "gravity": 1.1, "damage": 30, "blade": Vector3(0.06, 0.025, 0.22), "handle": 0.10},
+	{"name": "Karambit", "speed": 38.0, "spin": 14.0, "gravity": 0.9, "damage": 28, "blade": Vector3(0.04, 0.025, 0.20), "handle": 0.10},
+	{"name": "Butterfly", "speed": 30.0, "spin": 18.0, "gravity": 1.2, "damage": 22, "blade": Vector3(0.05, 0.02, 0.30), "handle": 0.16},
+	{"name": "Throwing Knife", "speed": 55.0, "spin": 20.0, "gravity": 0.8, "damage": 20, "blade": Vector3(0.03, 0.01, 0.28), "handle": 0.08},
+]
+
+const SKINS := [
+	{"name": "Brushed Steel", "rarity": 0, "color": Color(0.7, 0.7, 0.72), "metal": 1.0, "rough": 0.35, "glow": 0.0},
+	{"name": "Rust Spot", "rarity": 0, "color": Color(0.45, 0.3, 0.2), "metal": 0.3, "rough": 0.8, "glow": 0.0},
+	{"name": "Blue Steel", "rarity": 1, "color": Color(0.2, 0.35, 0.9), "metal": 0.9, "rough": 0.3, "glow": 0.0},
+	{"name": "Jade", "rarity": 1, "color": Color(0.2, 0.8, 0.4), "metal": 0.6, "rough": 0.4, "glow": 0.0},
+	{"name": "Violet Haze", "rarity": 2, "color": Color(0.6, 0.2, 0.9), "metal": 0.8, "rough": 0.25, "glow": 0.5},
+	{"name": "Ocean Glow", "rarity": 2, "color": Color(0.1, 0.6, 0.9), "metal": 0.8, "rough": 0.25, "glow": 0.6},
+	{"name": "Gold Legend", "rarity": 3, "color": Color(1.0, 0.8, 0.2), "metal": 1.0, "rough": 0.2, "glow": 0.3},
+	{"name": "Crimson Fade", "rarity": 3, "color": Color(0.9, 0.1, 0.2), "metal": 0.9, "rough": 0.2, "glow": 0.4},
+	{"name": "Asura Edge", "rarity": 4, "color": Color(0.9, 0.6, 0.1), "metal": 1.0, "rough": 0.15, "glow": 1.2},
+]
+
+const ABILITIES := {
+	"dash": {"name": "Dash", "rarity": 0, "cooldown": 6.0},
+	"flash": {"name": "Flash", "rarity": 1, "cooldown": 14.0},
+	"smoke": {"name": "Smoke Bomb", "rarity": 2, "cooldown": 12.0},
+	"asura": {"name": "Asura", "rarity": 4, "cooldown": 60.0},
+}
+
+# Bot speed and attack multiplier. Asura changes it.
+static var world_time := 1.0
+static var _chars: Array = []
+
+static func characters() -> Array:
+	if _chars.is_empty():
+		_chars = [
+			_c("Rookie", 0, Color(1.0, 0.85, 0.2), Color(0.2, 0.45, 1.0), Color(0.2, 0.55, 0.3)),
+			_c("Desert Scout", 0, Color(0.85, 0.6, 0.4), Color(0.76, 0.66, 0.45), Color(0.35, 0.3, 0.2),
+				{"acc": "cape", "acc_color": Color(0.6, 0.5, 0.3)}),
+			_c("Ranger", 1, Color(0.7, 0.9, 0.5), Color(0.3, 0.4, 0.2), Color(0.35, 0.25, 0.15),
+				{"acc": "scarf", "acc_color": Color(1.0, 0.5, 0.1)}),
+			_c("Sky Pilot", 1, Color(0.95, 0.95, 0.97), Color(0.2, 0.6, 0.9), Color(0.5, 0.5, 0.55),
+				{"face": "visor", "face_color": Color(0.3, 0.9, 1.0)}),
+			_c("Frost Warden", 2, Color(0.6, 0.85, 1.0), Color(0.9, 0.95, 1.0), Color(0.4, 0.6, 0.85),
+				{"face": "visor", "face_color": Color(0.5, 1.0, 1.0), "acc": "crown",
+				 "acc_color": Color(0.7, 0.95, 1.0), "glow": 0.4, "glow_color": Color(0.5, 0.9, 1.0)}),
+			_c("Inferno Monk", 2, Color(1.0, 0.5, 0.1), Color(0.8, 0.1, 0.1), Color(0.1, 0.1, 0.1),
+				{"acc": "halo", "acc_color": Color(1.0, 0.6, 0.1), "glow": 0.5, "glow_color": Color(1.0, 0.4, 0.1)}),
+			_c("Shadow Ninja", 3, Color(0.1, 0.1, 0.12), Color(0.05, 0.05, 0.07), Color(0.08, 0.08, 0.1),
+				{"face": "glow_eyes", "face_color": Color(1.0, 0.1, 0.1), "acc": "scarf",
+				 "acc_color": Color(0.8, 0.05, 0.05)}),
+			_c("Storm Duelist", 3, Color(0.95, 0.95, 0.95), Color(0.95, 0.95, 1.0), Color(0.1, 0.1, 0.12),
+				{"face": "glow_eyes", "face_color": Color(0.3, 0.8, 1.0), "acc": "cape",
+				 "acc_color": Color(0.05, 0.05, 0.08), "glow": 0.3, "glow_color": Color(0.3, 0.8, 1.0)}),
+			_c("Asura", 4, Color(0.7, 0.05, 0.05), Color(0.05, 0.05, 0.05), Color(0.85, 0.65, 0.15),
+				{"face": "glow_eyes", "face_color": Color(1.0, 0.85, 0.2), "acc": "arms",
+				 "acc_color": Color(0.7, 0.05, 0.05), "glow": 0.6, "glow_color": Color(1.0, 0.2, 0.1)}),
+		]
+	return _chars
+
+static func character(n: String) -> Dictionary:
+	for c in characters():
+		if c["name"] == n:
+			return c
+	return characters()[0]
+
+static func random_character() -> Dictionary:
+	return characters().pick_random()
+
+static func ability_for_rarity(r: int) -> String:
+	for id in ABILITIES:class_name RobloxRig
+extends Node3D
+
+const STUD := 0.36
+const THROW_TIME := 0.35
+
+static var _meshes := {}
+static var _mats := {}
+
+var leg_l: Node3D
+var leg_r: Node3D
+var arm_l: Node3D
+var arm_r: Node3D
+var armor: MeshInstance3D
+var anim_time := 0.0
+var swing := 0.0
+
+func build(d: Dictionary) -> void:
+	for c in get_children():
+		c.queue_free()
+	armor = null
+	var gc: Color = d["glow_color"]
+	var glow: float = d["glow"]
+	var skin := _mat(d["skin"], gc, glow)
+	var shirt := _mat(d["shirt"], gc, glow)
+	var pants := _mat(d["pants"], gc, glow)
+
+	leg_l = _pivot(Vector3(-0.5, 2, 0))
+	leg_r = _pivot(Vector3(0.5, 2, 0))
+	_box(Vector3(1, 2, 1), Vector3(0, -1, 0), pants, leg_l)
+	_box(Vector3(1, 2, 1), Vector3(0, -1, 0), pants, leg_r)
+
+	arm_l = _pivot(Vector3(-1.5, 4, 0))
+	arm_r = _pivot(Vector3(1.5, 4, 0))
+	_box(Vector3(1, 2, 1), Vector3(0, -1, 0), skin, arm_l)
+	_box(Vector3(1, 2, 1), Vector3(0, -1, 0), skin, arm_r)
+
+	_box(Vector3(2, 2, 1), Vector3(0, 3, 0), shirt, self)
+	_box(Vector3(1, 1, 1), Vector3(0, 4.5, 0), skin, self)
+	_build_face(d)
+	_build_accessory(d)
+
+func _build_face(d: Dictionary) -> void:
+	var glowing: bool = d["face"] != "eyes"
+	var fm := _mat(d["face_color"], d["face_color"], 1.5 if glowing else 0.0)
+	if d["face"] == "visor":
+		_box(Vector3(0.9, 0.22, 0.05), Vector3(0, 4.6, -0.52), fm, self)
+		return
+	for x in [-0.25, 0.25]:
+		_box(Vector3(0.18, 0.24, 0.05), Vector3(x, 4.6, -0.52), fm, self)
+	_box(Vector3(0.4, 0.07, 0.05), Vector3(0, 4.35, -0.52), fm, self)
+
+func _build_accessory(d: Dictionary) -> void:
+	var ac: Color = d["acc_color"]
+	var ae: float = 0.8 if d["glow"] > 0.0 else 0.0
+	var am := _mat(ac, ac, ae)
+	match d["acc"]:
+		"scarf":
+			_box(Vector3(2.15, 0.4, 1.15), Vector3(0, 3.8, 0), am, self)
+			_box(Vector3(0.4, 1.0, 0.12), Vector3(0.6, 3.1, -0.62), am, self)
+		"cape":
+			_box(Vector3(2, 2.2, 0.1), Vector3(0, 3, 0.6), am, self)
+		"crown":
+			for x in [-0.35, 0.0, 0.35]:
+				var cone := CylinderMesh.new()
+				cone.top_radius = 0.0
+				cone.bottom_radius = 0.12
+				cone.height = 0.45
+				_place(cone, Vector3(x, 5.2, 0), am, self)
+		"halo":
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.14
+			ring.outer_radius = 0.22
+			_place(ring, Vector3(0, 5.6, 0), am, self)
+		"arms":
+			for side in [-1, 1]:
+				var p := _pivot(Vector3(side * 2.3, 3.4, 0.2))
+				p.rotation.z = side * 0.3
+				_box(Vector3(1, 2, 1), Vector3(0, -1, 0), am, p)
+
+func set_armor(on: bool) -> void:
+	if on and armor == null:
+		armor = _box(Vector3(2.2, 2.1, 1.25), Vector3(0, 3, 0), _mat(Color(0.25, 0.27, 0.3)), self)
+	if armor:
+		armor.visible = on
+
+func play_swing() -> void:
+	swing = THROW_TIME
+
+func animate(delta: float, ground_speed: float, airborne: bool, sliding: bool) -> void:
+	if leg_l == null:
+		return
+	anim_time += delta
+	var walk := clampf(ground_speed / 6.0, 0.0, 1.0)
+	var s := sin(anim_time * 10.0) * 0.9 * walk
+	var l_leg := s
+	var r_leg := -s
+	var l_arm := -s
+	var r_arm := s
+	if airborne:
+		l_leg = 0.3
+		r_leg = -0.3
+		l_arm = -2.6
+		r_arm = -2.6
+	if swing > 0.0:
+		swing -= delta
+		var p := clampf(1.0 - swing / THROW_TIME, 0.0, 1.0)
+		r_arm = lerpf(-1.8, 1.2, p)
+	var k := clampf(delta * 12.0, 0.0, 1.0)
+	leg_l.rotation.x = lerpf(leg_l.rotation.x, l_leg, k)
+	leg_r.rotation.x = lerpf(leg_r.rotation.x, r_leg, k)
+	arm_l.rotation.x = lerpf(arm_l.rotation.x, l_arm, k)
+	arm_r.rotation.x = lerpf(arm_r.rotation.x, r_arm, k)
+	rotation.x = lerpf(rotation.x, -0.9 if sliding else 0.0, k)
+
+func _pivot(pos: Vector3) -> Node3D:
+	var p := Node3D.new()
+	p.position = pos * STUD
+	add_child(p)
+	return p
+
+func _box(bsize: Vector3, pos: Vector3, mat: Material, parent: Node3D) -> MeshInstance3D:
+	var key := str(bsize)
+	if not _meshes.has(key):
+		var bm := BoxMesh.new()
+		bm.size = bsize * STUD
+		_meshes[key] = bm
+	return _place(_meshes[key], pos, mat, parent)
+
+func _place(mesh: Mesh, pos: Vector3, mat: Material, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos * STUD
+	parent.add_child(mi)
+	return mi
+
+func _mat(color: Color, glow_color: Color = Color.BLACK, energy: float = 0.0) -> StandardMaterial3D:
+	var key := "%s|%s|%.2f" % [color, glow_color, energy]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.85
+	if energy > 0.0:
+		m.emission_enabled = true
+		m.emission = glow_color
+		m.emission_energy_multiplier = energy
+	_mats[key] = m
+	return mclass_name Knife
+extends Node3D
+
+var speed := 40.0
+var vel := Vector3.ZERO
+var gravity_scale := 1.0
+var spin := 10.0
+var damage := 25
+var thrower: CollisionObject3D
+var visual: Node3D
+var stuck := false
+
+func configure(t: Dictionary, s: Dictionary, who: CollisionObject3D) -> void:
+	speed = t["speed"]
+	gravity_scale = t["gravity"]
+	spin = t["spin"]
+	damage = t["damage"]
+	thrower = who
+	visual = Knife.make_visual(t, s)
+	add_child(visual)
+
+func launch(dir: Vector3) -> void:
+	vel = dir.normalized() * speed
+	look_at(global_position + vel, Vector3.UP)
+
+func _ready() -> void:
+	get_tree().create_timer(8.0).timeout.connect(queue_free)
+
+func _physics_process(delta: float) -> void:
+	if stuck:
+		return
+	vel.y -= 9.8 * gravity_scale * delta
+	var from := global_position
+	var to := from + vel * delta
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	if is_instance_valid(thrower):
+		q.exclude = [thrower.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		global_position = to
+		look_at(to + vel.normalized(), Vector3.UP)
+		if visual:
+			visual.rotate_x(spin * delta)
+	else:
+		_stick(hit)
+
+func _stick(hit: Dictionary) -> void:
+	stuck = true
+	var dir := vel.normalized()
+	global_position = hit["position"] + dir * 0.1
+	look_at(global_position + dir, Vector3.UP)
+	var col: Object = hit["collider"]
+	if col.has_method("take_damage"):
+		col.take_damage(damage)
+	call_deferred("_attach", col)
+
+func _attach(node: Object) -> void:
+	if not is_instance_valid(node) or not (node is Node3D):
+		return
+	var n := node as Node3D
+	var xf := global_transform
+	get_parent().remove_child(self)
+	n.add_child(self)
+	global_transform = xf
+
+static func make_visual(t: Dictionary, s: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var bsize: Vector3 = t["blade"]
+	var blade := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = bsize
+	blade.mesh = bm
+	blade.material_override = _metal(s)
+	root.add_child(blade)
+
+	var handle := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.035, 0.035, t["handle"])
+	handle.mesh = hm
+	handle.position = Vector3(0, 0, bsize.z * 0.5 + t["handle"] * 0.5)
+	handle.material_override = _handle_mat()
+	root.add_child(handle)
+	return root
+
+static func _metal(s: Dictionary) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = s["color"]
+	m.metallic = s["metal"]
+	m.roughness = s["rough"]
+	if s["glow"] > 0.0:
+		m.emission_enabled = true
+		m.emission = s["color"]
+		m.emission_energy_multiplier = s["glow"]
+	return m
+
+static func _handle_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.15, 0.1, 0.07)
+	m.roughness = 0.8
+	return m
+		if ABILITIES[id]["rarity"] == r:
+			return id
+	return ""
+
+static func _c(n: String, r: int, skin: Color, shirt: Color, pants: Color, o: Dictionary = {}) -> Dictionary:
+	var d := {
+		"name": n, "rarity": r, "skin": skin, "shirt": shirt, "pants": pants,
+		"face": "eyes", "face_color": Color.BLACK,
+		"acc": "none", "acc_color": Color.WHITE,
+		"glow": 0.0, "glow_color": Color.WHITE,
+	}
+	d.merge(o, true)
+	return dclass_name Bot
+extends CharacterBody3D
+
+signal died
+
+const MAX_HEALTH := 100
+const ARMOR_HEALTH := 300
+const GRAVITY := 20.0
+const ATTACK_RANGE := 1.6
+
+var health := MAX_HEALTH
+var armor := 0
+var armored := false
+var target: Node3D
+var speed := 3.0
+var damage := 5
+var attack_cooldown := 1.2
+var attack_timer := 0.0
+var dead := false
+var rig: RobloxRig
+
+func setup(t: Node3D, s: float, d: int, c: float, wears_armor: bool, look: Dictionary) -> void:
+	target = t
+	speed = s
+	damage = d
+	attack_cooldown = c
+	armored = wears_armor
+	armor = ARMOR_HEALTH if armored else 0
+
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.4
+	cap.height = 1.8
+	cs.shape = cap
+	add_child(cs)
+
+	rig = RobloxRig.new()
+	rig.position = Vector3(0, -0.9, 0)
+	add_child(rig)
+	rig.build(look)
+	rig.set_armor(armored)
+	add_to_group("bots")
+
+func _physics_process(delta: float) -> void:
+	if dead or target == null:
+		return
+	var s := GameData.world_time
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	else:
+		velocity.y = 0.0
+
+	attack_timer -= delta * s
+	var flat := target.global_position - global_position
+	flat.y = 0.0
+
+	if _blinded():
+		velocity.x = 0.0
+		velocity.z = 0.0
+	elif flat.length() > ATTACK_RANGE:
+		var dir := flat.normalized()
+		velocity.x = dir.x * speed * s
+		velocity.z = dir.z * speed * s
+		look_at(global_position + dir, Vector3.UP)
+	else:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if attack_timer <= 0.0:
+			attack_timer = attack_cooldown
+			target.take_damage(damage)
+			rig.play_swing()
+
+	move_and_slide()
+	rig.animate(delta, Vector2(velocity.x, velocity.z).length(), not is_on_floor(), false)
+
+# Smoke zones are in the "smoke" group with a "radius" meta value
+func _blinded() -> bool:
+	for z in get_tree().get_nodes_in_group("smoke"):
+		var d := Vector2(global_position.x - z.global_position.x, global_position.z - z.global_position.z)
+		if d.length() < float(z.get_meta("radius")):
+			return true
+	return false
+
+func take_damage(amount: int) -> void:
+	if dead:
+		return
+	if not armored:
+		die()
+		return
+	var rem := amount
+	if armor > 0:
+		var absorbed := mini(armor, rem)
+		armor -= absorbed
+		rem -= absorbed
+		if armor <= 0:
+			rig.set_armor(false)
+	if rem > 0:
+		health -= rem
+	if health <= 0:
+		die()
+
+func die() -> void:
+	if dead:
+		return
+	dead = true
+	velocity = Vector3.ZERO
+	remove_from_group("bots")
+	died.emit()
+	for c in get_children():
+		if c is CollisionShape3D:
+			c.set_deferred("disabled", true)
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector3.ZERO, 0.4)
+	tw.tween_callback(queue_free)class_name Player
+extends CharacterBody3D
+
+signal died
+
+const MAX_HEALTH := 100
+const SPEED := 6.0
+const JUMP_VELOCITY := 6.0
+const GRAVITY := 20.0
+const SLIDE_SPEED := 10.0
+const SLIDE_TIME := 0.7
+const DASH_SPEED := 22.0
+const DASH_TIME := 0.18
+const THROW_COOLDOWN := 0.35
+const MOUSE_SENS := 0.003
+
+var health := MAX_HEALTH
+var input_enabled := true
+var knife_type: Dictionary = {}
+var knife_skin: Dictionary = {}
+var head: Node3D
+var camera: Camera3D
+var hand: Node3D
+var slide_timer := 0.0
+var slide_dir := Vector3.ZERO
+var dash_timer := 0.0
+var dash_dir := Vector3.ZERO
+var throw_cd := 0.0
+
+func _ready() -> void:
+	head = Node3D.new()
+	head.position = Vector3(0, 0.7, 0)
+	add_child(head)
+	camera = Camera3D.new()
+	camera.fov = 75.0
+	head.add_child(camera)
+	camera.current = true
+	hand = Node3D.new()
+	hand.position = Vector3(0.3, -0.3, -0.5)
+	camera.add_child(hand)
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.4
+	cap.height = 1.8
+	cs.shape = cap
+	add_child(cs)
+
+func reset(pos: Vector3) -> void:
+	health = MAX_HEALTH
+	global_position = pos
+	velocity = Vector3.ZERO
+	rotation = Vector3.ZERO
+	head.rotation.x = 0.0
+	slide_timer = 0.0
+	dash_timer = 0.0
+	throw_cd = 0.0
+
+func set_viewmodel(t: Dictionary, s: Dictionary) -> void:
+	knife_type = t
+	knife_skin = s
+	for c in hand.get_children():
+		c.queue_free()
+	var v := Knife.make_visual(t, s)
+	v.rotation_degrees = Vector3(-8, 0, 0)
+	hand.add_child(v)
+
+func _physics_process(delta: float) -> void:
+	throw_cd = maxf(0.0, throw_cd - delta)
+
+	var in_dir := Vector2.ZERO
+	if input_enabled:
+		in_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var wish := global_transform.basis * Vector3(in_dir.x, 0.0, in_dir.y)
+	wish.y = 0.0
+	wish = wish.normalized()
+
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	elif input_enabled and Input.is_action_just_pressed("jump"):
+		velocity.y = JUMP_VELOCITY
+
+	if input_enabled and is_on_floor() and Input.is_action_just_pressed("slide") \
+			and slide_timer <= 0.0 and dash_timer <= 0.0:
+		slide_timer = SLIDE_TIME
+		slide_dir = -global_transform.basis.z
+
+	var horiz: Vector3
+	if dash_timer > 0.0:
+		dash_timer -= delta
+		horiz = dash_dir * DASH_SPEED
+	elif slide_timer > 0.0:
+		slide_timer -= delta
+		horiz = slide_dir * SLIDE_SPEED
+	else:
+		horiz = wish * SPEED
+	velocity.x = horiz.x
+	velocity.z = horiz.z
+	move_and_slide()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * MOUSE_SENS)
+		head.rotate_x(-event.relative.y * MOUSE_SENS)
+		head.rotation.x = clampf(head.rotation.x, -1.3, 1.3)
+	elif event.is_action_pressed("throw") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		throw_knife()
+
+func throw_knife() -> void:
+	if knife_type.is_empty() or throw_cd > 0.0:
+		return
+	throw_cd = THROW_COOLDOWN
+	var dir := -camera.global_transform.basis.z
+	var k := Knife.new()
+	get_parent().add_child(k)
+	k.global_position = camera.global_position + dir * 0.6
+	k.configure(knife_type, knife_skin, self)
+	k.launch(dir)
+
+	var tw := create_tween()
+	tw.tween_property(hand, "rotation:x", -0.6, 0.1)
+	tw.tween_property(hand, "rotation:x", 0.0, 0.25)
+
+func start_dash() -> bool:
+	if dash_timer > 0.0 or slide_timer > 0.0:
+		return false
+	var in_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var d := global_transform.basis * Vector3(in_dir.x, 0.0, in_dir.y)
+	if d.length() < 0.1:
+		d = -global_transform.basis.z
+	dash_dir = Vector3(d.x, 0.0, d.z).normalized()
+	dash_timer = DASH_TIME
+	return true
+
+func take_damage(amount: int) -> void:
+	if health <= 0:
+		return
+	health -= amount
+	if health <= 0:
+		health = 0
+		died.emit()extends Node3D
+
+const SAVE_PATH := "user://save.json"
+const START_POS := Vector3(0, 0.95, 8)
+
+# ---------- Saved progress ----------
+var coins := 0
+var crates: Array = []
+var inventory: Array = []
+var equipped_knife: Dictionary = {"type": 0, "skin": 0}
+var owned_abilities: Array = []
+var equipped_ability := ""
+var owned_characters: Array = []
+var equipped_character := "Rookie"
+
+# ---------- Runtime state ----------
+var ability_cd := 0.0
+var in_wave := false
+var cutscene := false
+var settings: Dictionary = {}
+var to_spawn := 0
+var alive := 0
+var spawn_acc := 0.0
+var storm_charges := 0
+var kill_progress := 0
+
+# ---------- Nodes ----------
+var player: Player
+var waves_root: Node3D
+var showcase: RobloxRig
+var npcs: Array = []
+var ui: CanvasLayer
+var shade: ColorRect
+var banner: Label
+var coin_label: Label
+var storm_label: Label
+var bots_label: Label
+var ability_label: Label
+var health_bar: ProgressBar
+var status_label: Label
+var toast: Label
+var dialogue: Label
+var prompt: Label
+var menu_panel: PanelContainer
+var menu_title: Label
+var locker_panel: PanelContainer
+var locker_info: Label
+var crate_btn: Button
+var ability_box: VBoxContainer
+var char_box: VBoxContainer
+var knife_box: VBoxContainer
+
+# ================= Setup =================
+
+func _ready() -> void:
+	randomize()
+	_setup_input()
+	_load()
+	_build_world()
+	waves_root = Node3D.new()
+	add_child(waves_root)
+	player = Player.new()
+	add_child(player)
+	player.reset(START_POS)
+	player.died.connect(_on_player_died)
+	_build_ui()
+	_refresh_viewmodel()
+	_refresh_showcase()
+	_open_menu("Pick a difficulty to start a wave")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save()
+
+func _setup_input() -> void:
+	var keys := {
+		"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
+		"jump": KEY_SPACE, "slide": KEY_C, "ability": KEY_Q, "storm": KEY_F,
+	}
+	for action in keys:
+		_bind_key(action, keys[action])
+	_bind_key("interact", KEY_E)
+	_bind_key("interact", KEY_B)
+	if not InputMap.has_action("throw"):
+		InputMap.add_action("throw")
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("throw", mb)
+
+func _bind_key(action: String, key: int) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var ev := InputEventKey.new()
+	ev.keycode = key
+	InputMap.action_add_event(action, ev)
+
+func _build_world() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.45, 0.6, 0.8)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.75, 0.8)
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, 30, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	_static_box(Vector3(60, 1, 60), Vector3(0, -0.5, 0), Color(0.35, 0.5, 0.35))
+	var wall := Color(0.75, 0.7, 0.6)
+	_static_box(Vector3(60, 8, 1), Vector3(0, 4, -30), wall)
+	_static_box(Vector3(60, 8, 1), Vector3(0, 4, 30), wall)
+	_static_box(Vector3(1, 8, 60), Vector3(-30, 4, 0), wall)
+	_static_box(Vector3(1, 8, 60), Vector3(30, 4, 0), wall)
+	for p in [Vector3(-6, 1, 6), Vector3(7, 1, 3), Vector3(0, 1, -5),
+			Vector3(12, 1, 14), Vector3(-15, 1, 15), Vector3(-18, 1, -2)]:
+		_static_box(Vector3(3, 2, 3), p, Color(0.5, 0.35, 0.2))
+
+	# Crate kiosk
+	var kiosk := Vector3(-9, 0, -12)
+	_static_box(Vector3(2.4, 1.2, 1.2), kiosk + Vector3(0, 0.6, 0), Color(0.9, 0.6, 0.1))
+	_sign("CRATES", kiosk + Vector3(0, 2.2, 0))
+	npcs.append({"pos": kiosk, "kind": "crates", "prompt": "[E / B] Open crates"})
+
+	# Trainer
+	var tpos := Vector3(8, 0, -10)
+	var trainer := RobloxRig.new()
+	add_child(trainer)
+	trainer.position = tpos
+	trainer.build(GameData.character("Desert Scout"))
+	trainer.rotation.y = PI
+	_sign("TRAINER", tpos + Vector3(0, 2.4, 0))
+	npcs.append({
+		"pos": tpos, "kind": "talk", "prompt": "[E / B] Talk to Trainer",
+		"lines": [
+			"Keep your wrist loose. Release on the throw, not before.",
+			"Armored bots take a lot more hits. Aim for the body after the armor breaks.",
+			"Eight knockouts charge a Knife Storm. Press F when they surround you.",
+			"Crates have new knives, abilities, and characters. Check the kiosk.",
+		],
+	})
+
+	# Showcase pedestal for your equipped character
+	var ped := Vector3(-12, 0, -4)
+	_static_box(Vector3(2, 0.4, 2), ped + Vector3(0, 0.2, 0), Color(0.3, 0.3, 0.35))
+	showcase = RobloxRig.new()
+	add_child(showcase)
+	showcase.position = ped + Vector3(0, 0.4, 0)
+	_sign("YOUR CHARACTER", ped + Vector3(0, 2.8, 0))
+
+func _static_box(size: Vector3, pos: Vector3, color: Color) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.9
+	mi.material_override = m
+	body.add_child(mi)
+	add_child(body)
+
+func _sign(text: String, pos: Vector3) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.position = pos
+	l.font_size = 64
+	l.pixel_size = 0.01
+	l.outline_size = 12
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(l)
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	add_child(ui)
+
+	var left := VBoxContainer.new()
+	left.position = Vector2(20, 20)
+	ui.add_child(left)
+	storm_label = _label(left, 20)
+	bots_label = _label(left, 20)
+	ability_label = _label(left, 20)
+
+	coin_label = _label(ui, 22)
+	coin_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 20)
+
+	var hint := _label(ui, 15)
+	hint.text = "[Esc] Menu   [WASD] Move   [Space] Jump   [C] Slide   [LMB] Throw   [Q] Ability   [F] Storm   [E/B] Interact"
+	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
+
+	health_bar = ProgressBar.new()
+	health_bar.custom_minimum_size = Vector2(320, 22)
+	health_bar.max_value = Player.MAX_HEALTH
+	health_bar.show_percentage = false
+	health_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 60)
+	ui.add_child(health_bar)
+
+	status_label = _centered(Control.PRESET_CENTER_TOP, 60, 26)
+	toast = _centered(Control.PRESET_CENTER_TOP, 110, 24)
+	dialogue = _centered(Control.PRESET_CENTER_BOTTOM, 100, 20)
+	prompt = _centered(Control.PRESET_CENTER_BOTTOM, 140, 20)
+	status_label.hide()
+	toast.hide()
+	dialogue.hide()
+	prompt.hide()
+	var cross := _centered(Control.PRESET_CENTER, 0, 26)
+	cross.text = "+"
+
+	menu_panel = _make_panel(340)
+	var mv := _vbox(menu_panel)
+	menu_title = _label(mv, 22)
+	menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for d in ["Normal", "Hard", "Impossible"]:
+		_btn(mv, "%s (%d bots)" % [d, GameData.DIFFICULTIES[d]["bots"]], _start_wave.bind(d))
+	_btn(mv, "Back", _close_menu)
+
+	locker_panel = _make_panel(480)
+	var lv := _vbox(locker_panel)
+	locker_info = _label(lv, 17)
+	locker_info.custom_minimum_size = Vector2(440, 0)
+	locker_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crate_btn = _btn(lv, "Open Crate", _open_crate)
+	_header(lv, "Abilities (Q)")
+	ability_box = _scroll(lv, 80)
+	_header(lv, "Characters")
+	char_box = _scroll(lv, 110)
+	_header(lv, "Knives")
+	knife_box = _scroll(lv, 110)
+	_btn(lv, "Close", _close_locker)
+
+	var overlay := CanvasLayer.new()
+	overlay.layer = 20
+	add_child(overlay)
+	shade = ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0, 0, 0, 0)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(shade)
+	banner = Label.new()
+	banner.add_theme_font_size_override("font_size", 48)
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 200)
+	overlay.add_child(banner)
+
+func _label(parent: Node, font: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", font)
+	parent.add_child(l)
+	return l
+
+func _centered(preset: int, margin: int, font: int) -> Label:
+	var l := _label(ui, font)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, margin)
+	return l
+
+func _make_panel(width: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(width, 0)
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p.hide()
+	ui.add_child(p)
+	return p
+
+func _vbox(parent: Node) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	parent.add_child(v)
+	return v
+
+func _scroll(parent: Node, height: float) -> VBoxContainer:
+	var s := ScrollContainer.new()
+	s.custom_minimum_size = Vector2(0, height)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(s)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.add_child(v)
+	return v
+
+func _header(parent: Node, text: String) -> void:
+	var l := _label(parent, 18)
+	l.text = text
+
+func _btn(parent: Node, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _clear(box: Node) -> void:
+	for c in box.get_children():
+		c.queue_free()
+
+# ================= Input and frame loop =================
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if locker_panel.visible:
+			_close_locker()
+		elif menu_panel.visible:
+			_close_menu()
+		elif not cutscene:
+			_open_menu("Paused. Pick a difficulty to start a wave")
+		return
+	if _menus_open() or cutscene or not player.input_enabled:
+		return
+	if event.is_action_pressed("storm"):
+		_use_storm()
+	elif event.is_action_pressed("ability"):
+		_use_ability()
+	elif event.is_action_pressed("interact"):
+		_interact()
+
+func _process(delta: float) -> void:
+	if in_wave and not _menus_open() and to_spawn > 0:
+		spawn_acc += delta
+		if spawn_acc >= float(settings["interval"]):
+			spawn_acc = 0.0
+			_spawn_batch()
+	ability_cd = maxf(0.0, ability_cd - delta)
+	showcase.rotation.y += delta * 0.6
+	_update_prompt()
+	_update_hud()
+
+func _update_hud() -> void:
+	coin_label.text = "Coins: %d" % coins
+	storm_label.text = "Knife Storm [F]: %d ready  (%d/%d kills)" % [storm_charges, kill_progress, GameData.KILLS_PER_STORM]
+	bots_label.text = ("Bots left: %d" % (alive + to_spawn)) if in_wave else "Lobby"
+	if equipped_ability == "":
+		ability_label.text = "[Q] No ability equipped"
+	else:
+		var st := "READY" if ability_cd <= 0.0 else "%.1fs" % ability_cd
+		ability_label.text = "[Q] %s  %s" % [GameData.ABILITIES[equipped_ability]["name"], st]
+	health_bar.value = player.health
+
+func _update_prompt() -> void:
+	var n := _nearest_npc()
+	var visible_now := not n.is_empty() and not _menus_open() and not cutscene
+	prompt.visible = visible_now
+	if visible_now:
+		prompt.text = n["prompt"]
+
+func _flat_dist(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+func _nearest_npc() -> Dictionary:
+	var best := {}
+	var best_d := 3.0
+	for n in npcs:
+		var d := _flat_dist(player.global_position, n["pos"])
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
+
+func _interact() -> void:
+	var n := _nearest_npc()
+	if n.is_empty():
+		return
+	if n["kind"] == "crates":
+		_open_locker()
+	else:
+		_say(n["lines"].pick_random())
+
+func _say(text: String) -> void:
+	dialogue.text = text
+	dialogue.show()
+	var tw := create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_callback(dialogue.hide)
+
+func _set_status(text: String) -> void:
+	status_label.text = text
+	status_label.show()
+	var tw := create_tween()
+	tw.tween_interval(2.5)
+	tw.tween_callback(status_label.hide)
+
+func _toast(text: String, color: Color) -> void:
+	toast.text = text
+	toast.modulate = color
+	toast.show()
+	var tw := create_tween()
+	tw.tween_interval(2.5)
+	tw.tween_callback(toast.hide)
+
+# ================= Menus and mouse =================
+
+func _menus_open() -> bool:
+	return menu_panel.visible or locker_panel.visible
+
+func _refresh_mouse() -> void:
+	var open := _menus_open()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+	player.input_enabled = not open and not cutscene
+	# Freeze bots, knives, and smoke while a menu is open
+	waves_root.process_mode = Node.PROCESS_MODE_DISABLED if open else Node.PROCESS_MODE_INHERIT
+
+func _open_menu(title: String) -> void:
+	menu_title.text = title
+	menu_panel.show()
+	_refresh_mouse()
+
+func _close_menu() -> void:
+	menu_panel.hide()
+	_refresh_mouse()
+
+func _open_locker() -> void:
+	locker_panel.show()
+	_rebuild_locker()
+	_refresh_mouse()
+
+func _close_locker() -> void:
+	locker_panel.hide()
+	_refresh_mouse()
+
+# ================= Waves =================
+
+func _start_wave(diff: String) -> void:
+	_stop_wave()
+	settings = GameData.DIFFICULTIES[diff]
+	to_spawn = int(settings["bots"])
+	in_wave = true
+	cutscene = false
+	spawn_acc = 0.0
+	storm_charges = 0
+	kill_progress = 0
+	ability_cd = 0.0
+	player.reset(START_POS)
+	menu_panel.hide()
+	_refresh_mouse()
+	_set_status("%s wave. Good luck." % diff)
+	_spawn_batch()
+
+func _stop_wave() -> void:
+	in_wave = false
+	to_spawn = 0
+	alive = 0
+	GameData.world_time = 1.0
+	for b in get_tree().get_nodes_in_group("bots"):
+		b.queue_free()
+	for z in get_tree().get_nodes_in_group("smoke"):
+		z.queue_free()
+
+func _spawn_batch() -> void:
+	var n := mini(int(settings["batch"]), to_spawn)
+	for i in n:
+		_spawn_bot()
+	to_spawn -= n
+
+func _spawn_bot() -> void:
+	var bot := Bot.new()
+	waves_root.add_child(bot)
+	var ang := randf() * TAU
+	var pos := player.global_position + Vector3(cos(ang), 0.0, sin(ang)) * 18.0
+	bot.global_position = Vector3(clampf(pos.x, -27.0, 27.0), 0.95, clampf(pos.z, -27.0, 27.0))
+	var armored := randf() < float(settings["armor_chance"])
+	bot.setup(player, float(settings["speed"]), int(settings["damage"]),
+		float(settings["cooldown"]), armored, GameData.random_character())
+	bot.died.connect(_on_bot_died)
+	alive += 1
+
+func _on_bot_died() -> void:
+	if not in_wave:
+		return
+	alive -= 1
+	coins += GameData.KILL_REWARD
+	kill_progress += 1
+	if kill_progress >= GameData.KILLS_PER_STORM:
+		kill_progress = 0
+		storm_charges += 1
+		_set_status("Knife Storm charged! Press F")
+	if randf() < GameData.CRATE_DROP_CHANCE:
+		var r := _roll_rarity()
+		crates.append(r)
+		_toast("%s crate dropped!" % GameData.RARITY_NAMES[r], GameData.RARITY_COLORS[r])
+	if alive <= 0 and to_spawn <= 0:
+		_wave_cleared()
+
+func _wave_cleared() -> void:
+	_stop_wave()
+	_save()
+	_open_menu("Wave cleared! Pick another difficulty")
+
+func _on_player_died() -> void:
+	if not in_wave:
+		return
+	_stop_wave()
+	_save()
+	_open_menu("You were overrun. Pick a difficulty")
+
+func _roll_rarity() -> int:
+	var r := randf() * 100.0
+	var acc := 0.0
+	for i in GameData.RARITY_CHANCE.size():
+		acc += GameData.RARITY_CHANCE[i]
+		if r < acc:
+			return i
+	return 0
+
+# ================= Abilities and storm =================
+
+func _use_storm() -> void:
+	if not in_wave or storm_charges <= 0:
+		return
+	storm_charges -= 1
+	var ring := Node3D.new()
+	waves_root.add_child(ring)
+	ring.global_position = player.global_position + Vector3(0, 0.1, 0)
+	var t: Dictionary = GameData.KNIFE_TYPES[equipped_knife["type"]]
+	var s: Dictionary = GameData.SKINS[equipped_knife["skin"]]
+	for i in 12:
+		var a := TAU * i / 12.0
+		var k := Knife.make_visual(t, s)
+		ring.add_child(k)
+		k.position = Vector3(cos(a), 0.0, sin(a)) * 3.0
+		k.rotation.y = PI * 0.5 - a
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "rotation:y", TAU * 2.0, 1.0)
+	tw.tween_callback(ring.queue_free)
+	for b in get_tree().get_nodes_in_group("bots"):
+		if _flat_dist(b.global_position, player.global_position) <= GameData.STORM_RADIUS:
+			b.take_damage(GameData.STORM_DAMAGE)
+
+func _use_ability() -> void:
+	if equipped_ability == "" or ability_cd > 0.0:
+		return
+	var started := false
+	match equipped_ability:
+		"dash":
+			started = player.start_dash()
+		"flash":
+			_spawn_smoke(5.0, 5.0, player, Vector3(0, -0.9, 0))
+			started = true
+		"smoke":
+			started = _smoke_bomb()
+		"asura":
+			_asura()
+			started = true
+	if started:
+		ability_cd = float(GameData.ABILITIES[equipped_ability]["cooldown"])
+
+func _smoke_bomb() -> bool:
+	var from := player.camera.global_position
+	var dir := -player.camera.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 30.0)
+	q.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var point: Vector3 = from + dir * 12.0
+	if not hit.is_empty():
+		point = hit["position"]
+	_spawn_smoke(4.0, 8.0, waves_root, Vector3(point.x, 0.0, point.z))
+	return true
+
+func _spawn_smoke(radius: float, duration: float, parent: Node3D, pos: Vector3) -> void:
+	var z := Node3D.new()
+	z.set_meta("radius", radius)
+	z.add_to_group("smoke")
+	parent.add_child(z)
+	z.position = pos
+
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 3.0
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.85, 0.85, 0.9, 0.6)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position.y = 1.5
+	z.add_child(mi)
+
+	var tw := z.create_tween()
+	tw.tween_interval(duration - 0.6)
+	tw.tween_callback(z.remove_from_group.bind("smoke"))
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.6)
+	tw.tween_callback(z.queue_free)
+
+func _asura() -> void:
+	cutscene = true
+	GameData.world_time = 0.0
+	_refresh_mouse()
+	shade.color = Color(0, 0, 0, 0.6)
+	banner.text = "ASURA"
+	await _wait(1.2)
+
+	banner.text = "You grab your blade..."
+	var base: float = player.head.rotation.x
+	var tw := create_tween()
+	tw.tween_property(player.head, "rotation:x", base - 0.7, 0.5)
+	tw.tween_interval(0.4)
+	tw.tween_property(player.head, "rotation:x", base, 0.4)
+	await _wait(1.3)
+
+	banner.text = "You wrap the bandage tight."
+	await _wait(1.6)
+
+	banner.text = ""
+	cutscene = false
+	shade.color = Color(0.1, 0.35, 0.7, 0.2)
+	GameData.world_time = 0.25
+	_refresh_mouse()
+
+	var left := 10.0
+	while left > 0.0 and in_wave:
+		banner.text = "ASURA  %.1f" % left
+		await _wait(0.1)
+		left -= 0.1
+	banner.text = ""
+	shade.color = Color(0, 0, 0, 0)
+	GameData.world_time = 1.0
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+# ================= Locker =================
+
+func _open_crate() -> void:
+	if crates.is_empty():
+		locker_info.text = "No crates yet. Each kill has a chance to drop one."
+		return
+	var r: int = crates.pop_front()
+	var t := randi() % GameData.KNIFE_TYPES.size()
+	var pool := []
+	for i in GameData.SKINS.size():
+		if GameData.SKINS[i]["rarity"] == r:
+			pool.append(i)
+	if pool.is_empty():
+		pool = range(GameData.SKINS.size())
+	var entry := {"type": t, "skin": pool.pick_random()}
+	inventory.append(entry)
+
+	var msg := "You got: %s (%s)" % [_knife_name(entry), GameData.RARITY_NAMES[r]]
+	var fresh := false
+
+	var ab := GameData.ability_for_rarity(r)
+	if ab != "" and not owned_abilities.has(ab):
+		owned_abilities.append(ab)
+		if equipped_ability == "":
+			equipped_ability = ab
+		msg += "\nNew ability: %s" % GameData.ABILITIES[ab]["name"]
+		fresh = true
+
+	for c in GameData.characters():
+		if c["rarity"] == r and not owned_characters.has(c["name"]):
+			owned_characters.append(c["name"])
+			msg += "\nNew character: %s" % c["name"]
+			fresh = true
+			break
+
+	if not fresh:
+		coins += GameData.DUPLICATE_REFUND
+		msg += "\nDuplicate: +%d coins" % GameData.DUPLICATE_REFUND
+
+	locker_info.text = msg
+	_save()
+	_rebuild_locker()
+
+func _rebuild_locker() -> void:
+	crate_btn.text = "Open Crate (%d in stock)" % crates.size()
+
+	_clear(ability_box)
+	for a in owned_abilities:
+		var mark := "> " if a == equipped_ability else ""
+		_btn(ability_box, mark + GameData.ABILITIES[a]["name"], _equip_ability.bind(a))
+
+	_clear(char_box)
+	for n in owned_characters:
+		var mark := "> " if n == equipped_character else ""
+		var c := GameData.character(n)
+		_btn(char_box, "%s%s (%s)" % [mark, n, GameData.RARITY_NAMES[c["rarity"]]], _equip_character.bind(n))
+
+	_clear(knife_box)
+	for i in inventory.size():
+		var e: Dictionary = inventory[i]
+		var mark := "> " if _same_knife(e, equipped_knife) else ""
+		_btn(knife_box, mark + _knife_name(e), _equip_knife.bind(i))
+
+func _knife_name(e: Dictionary) -> String:
+	return "%s | %s" % [GameData.KNIFE_TYPES[e["type"]]["name"], GameData.SKINS[e["skin"]]["name"]]
+
+func _same_knife(a: Dictionary, b: Dictionary) -> bool:
+	return a["type"] == b["type"] and a["skin"] == b["skin"]
+
+func _equip_ability(id: String) -> void:
+	equipped_ability = id
+	_save()
+	_rebuild_locker()
+
+func _equip_character(n: String) -> void:
+	equipped_character = n
+	_refresh_showcase()
+	_save()
+	_rebuild_locker()
+
+func _equip_knife(i: int) -> void:
+	equipped_knife = inventory[i].duplicate()
+	_refresh_viewmodel()
+	_save()
+	_rebuild_locker()
+
+func _refresh_showcase() -> void:
+	showcase.build(GameData.character(equipped_character))
+
+func _refresh_viewmodel() -> void:
+	player.set_viewmodel(GameData.KNIFE_TYPES[equipped_knife["type"]], GameData.SKINS[equipped_knife["skin"]])
+
+# ================= Save / load =================
+
+func _save() -> void:
+	var data := {
+		"coins": coins,
+		"crates": crates,
+		"inventory": inventory,
+		"owned_abilities": owned_abilities,
+		"equipped_ability": equipped_ability,
+		"owned_characters": owned_characters,
+		"equipped_character": equipped_character,
+		"equipped_knife": equipped_knife,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data, "\t"))
+
+func _load() -> void:
+	inventory = [{"type": 0, "skin": 0}]
+	owned_characters = ["Rookie"]
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	coins = int(d.get("coins", 0))
+	crates = []
+	for c in d.get("crates", []):
+		crates.append(int(c))
+	inventory = []
+	for e in d.get("inventory", []):
+		inventory.append({"type": int(e["type"]), "skin": int(e["skin"])})
+	if inventory.is_empty():
+		inventory.append({"type": 0, "skin": 0})
+	owned_abilities = []
+	for a in d.get("owned_abilities", []):
+		owned_abilities.append(str(a))
+	equipped_ability = str(d.get("equipped_ability", ""))
+	owned_characters = []
+	for n in d.get("owned_characters", ["Rookie"]):
+		owned_characters.append(str(n))
+	equipped_character = str(d.get("equipped_character", "Rookie"))
+	var ek: Dictionary = d.get("equipped_knife", {"type": 0, "skin": 0})
+	equipped_knife = {"type": int(ek["type"]), "skin": int(ek["skin"])}

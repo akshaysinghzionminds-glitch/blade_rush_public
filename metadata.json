@@ -1,0 +1,6 @@
+{
+  "name": "Blade Rush Advanced",
+  "description": "High-speed tactical slice-dash arcade action game with bullet-time aiming, projectile deflection, escalating waves, boss battles, and unlockable blades.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
